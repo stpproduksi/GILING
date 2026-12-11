@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Input Bahan Baku</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="logo-favicon.png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<meta name="theme-color" content="#1D4E89">
+<style>
+  body{font-family:Arial,sans-serif;background:#F3F4F6;margin:0;padding:12px;font-size:15px;color:#14181F}
+  h1{font-size:17px;margin:4px 0 10px}
+  .card{background:#fff;border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0002}
+  .bad{color:#B91C1C;font-weight:bold}.ok{color:#157F3C;font-weight:bold}
+  input,select{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 10px;font-size:15px;border:1px solid #ccc;border-radius:8px;background:#fff}
+  label{font-size:12px;color:#5B6472;font-weight:bold;text-transform:uppercase}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{display:block;width:100%;padding:12px;margin-top:8px;border:0;border-radius:8px;background:#1D4E89;color:#fff;font-size:15px;font-weight:bold;cursor:pointer}
+  .btn.g{background:#157F3C}.btn.o{background:#fff;color:#1D4E89;border:1px solid #1D4E89}
+  .btn.wa{background:#25D366}.btn.rm{background:#fff;color:#B91C1C;border:1px solid #B91C1C;width:auto;padding:6px 10px;margin-top:0}
+  .btn:disabled{opacity:.5}
+  #login{position:fixed;inset:0;background:#F3F4F6;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;z-index:99}
+  #login .logo-besar{width:180px;height:180px;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0002;margin-bottom:12px}
+  #login h2{font-size:18px;margin:0 0 16px;color:#1D4E89}
+  #login input{max-width:260px;text-align:center;font-size:22px;letter-spacing:6px}
+  #login .btn{max-width:260px}
+  pre{white-space:pre-wrap;font-family:inherit;font-size:13px;background:#F7F8FA;padding:8px;border-radius:8px}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <img src="logo-192.png" alt="Logo STP" class="logo-besar">
+  <h2>* INPUT BAHAN BAKU *</h2>
+  <input id="pin" type="password" inputmode="numeric" placeholder="PIN" maxlength="8" onkeydown="if(event.key==='Enter')masuk()">
+  <button class="btn" onclick="masuk()">MASUK</button>
+  <div id="login_msg" class="bad" style="margin-top:10px"></div>
+</div>
+
+<h1>INPUT BAHAN BAKU (GILING)</h1>
+
+<div class="card">
+  <label>Tanggal</label>
+  <input id="tgl" type="date">
+  <button class="btn" onclick="tambahBaris()">+ Tambah produk</button>
+</div>
+
+<div id="baris"></div>
+
+<div class="card">
+  <button class="btn g" id="btnSimpan" onclick="simpan()">SIMPAN</button>
+  <button class="btn o" onclick="kosongkan()">Kosongkan Form</button>
+  <div id="msg" style="margin-top:8px;font-size:13px"></div>
+</div>
+
+<div id="hasil"></div>
+
+<script>
+const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxp5L0rGdC0ki2M18YjNnylr0aAOXDLCzW5k84fJhT7aCkdlFrPeOY2tH0b75MMjDJh/exec';
+// Daftar nama operator (kolom Nama 1-3). Ubah sesuai kebutuhan.
+const NAMA_LIST = ['ADI', 'ISKANDAR', 'KARDIONO', 'PUJI', 'RYU'];
+
+let KEY = '';
+let PRODUK = [];
+let N = 0;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+  ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+function hariIni() {
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+}
+function fmtTgl(iso) { const p = String(iso).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : iso; }
+
+function api(action, params, payload) {
+  const q = new URLSearchParams(Object.assign({ action: action, k: KEY }, params || {}));
+  if (payload !== undefined) q.set('payload', JSON.stringify(payload));
+  return fetch(WEBAPP_URL + '?' + q.toString()).then(r => r.json()).then(r => {
+    if (!r.ok) throw new Error(r.error || 'Gagal');
+    return r.data !== undefined ? r.data : r;
+  });
+}
+
+/* ===== LOGIN ===== */
+function masuk() {
+  const p = $('pin').value.trim();
+  if (!p) { $('login_msg').textContent = 'Masukkan PIN'; return; }
+  KEY = p;
+  api('login').then(u => {
+    if (u.menu.indexOf('giling') < 0) throw new Error('PIN ini tidak punya akses input bahan baku');
+    $('login').style.display = 'none';
+    $('pin').value = '';
+    return api('produkList');
+  }).then(list => {
+    PRODUK = list.items || [];
+    $('tgl').value = hariIni();
+    tambahBaris();
+  }).catch(e => {
+    KEY = '';
+    $('login_msg').textContent = e.message || 'PIN salah';
+  });
+}
+
+function opsiSelect(list, kosong) {
+  return '<option value="">' + kosong + '</option>' +
+    list.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
+}
+
+/* ===== BARIS PRODUK ===== */
+function tambahBaris() {
+  const i = N++;
+  $('baris').insertAdjacentHTML('beforeend',
+    '<div class="card" id="r_' + i + '">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center"><b>Produk ' + (i + 1) + '</b>' +
+    '<button class="btn rm" onclick="hapusBaris(' + i + ')">Hapus</button></div>' +
+    '<label>Nama produk</label><select id="p_' + i + '">' + opsiSelect(PRODUK, '- pilih produk -') + '</select>' +
+    '<div class="row2">' +
+      '<div><label>Shift 1</label><input id="s1_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
+      '<div><label>Shift 2</label><input id="s2_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
+    '</div>' +
+    '<div class="row2">' +
+      '<div><label>Shift 3</label><input id="s3_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
+      '<div><label>Waste sapuan</label><input id="w_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
+    '</div>' +
+    '<div class="row2">' +
+      '<div><label>Nama 1</label><select id="n1_' + i + '">' + opsiSelect(NAMA_LIST, '-') + '</select></div>' +
+      '<div><label>Nama 2</label><select id="n2_' + i + '">' + opsiSelect(NAMA_LIST, '-') + '</select></div>' +
+    '</div>' +
+    '<label>Nama 3</label><select id="n3_' + i + '">' + opsiSelect(NAMA_LIST, '-') + '</select>' +
+    '</div>');
+}
+
+function hapusBaris(i) {
+  const el = $('r_' + i);
+  if (el) el.remove();
+}
+
+function ambilItems() {
+  const items = [];
+  document.querySelectorAll('#baris .card').forEach(card => {
+    const i = card.id.replace('r_', '');
+    const produk = $('p_' + i).value;
+    if (!produk) return;
+    items.push({
+      produk: produk,
+      shift1: $('s1_' + i).value,
+      shift2: $('s2_' + i).value,
+      shift3: $('s3_' + i).value,
+      waste: $('w_' + i).value,
+      nama1: $('n1_' + i).value,
+      nama2: $('n2_' + i).value,
+      nama3: $('n3_' + i).value
+    });
+  });
+  return items;
+}
+
+/* ===== SIMPAN ===== */
+function simpan() {
+  const tgl = $('tgl').value;
+  if (!tgl) { setMsg('Tanggal belum diisi', 'bad'); return; }
+  const items = ambilItems();
+  if (!items.length) { setMsg('Pilih minimal satu produk', 'bad'); return; }
+
+  const btn = $('btnSimpan');
+  btn.disabled = true;
+  setMsg('Menyimpan...', '');
+  api('save', {}, { _app: 'giling', tanggal: tgl, items: items }).then(r => {
+    setMsg('✅ ' + r.jumlah + ' produk tersimpan di sheet GILING.', 'ok');
+    tampilHasil(tgl, items);
+    kosongkanBaris();
+  }).catch(e => {
+    setMsg('❌ ' + (e.message || e), 'bad');
+  }).finally(() => { btn.disabled = false; });
+}
+
+function tampilHasil(tgl, items) {
+  const total = it => [it.shift1, it.shift2, it.shift3]
+    .reduce((s, v) => s + (Number(v) || 0), 0);
+  const teks = '📦 BAHAN BAKU (GILING)\nTanggal: ' + fmtTgl(tgl) + '\n' +
+    items.map((it, n) => (n + 1) + '. ' + it.produk + '\n   S1 ' + (it.shift1 || '-') +
+      ' | S2 ' + (it.shift2 || '-') + ' | S3 ' + (it.shift3 || '-') +
+      ' | Total ' + total(it) + ' | Waste ' + (it.waste || '-') +
+      '\n   ' + [it.nama1, it.nama2, it.nama3].filter(x => x).join(', ')).join('\n');
+  $('hasil').innerHTML = '<div class="card"><b>Hasil input</b><pre>' + esc(teks) + '</pre>' +
+    '<button class="btn wa" onclick="window.open(\'https://wa.me/?text=\'+encodeURIComponent(' +
+    JSON.stringify(teks) + '),\'_blank\')">Share WA</button></div>';
+}
+
+/* ===== KOSONG ===== */
+function kosongkanBaris() {
+  $('baris').innerHTML = '';
+  N = 0;
+  tambahBaris();
+}
+function kosongkan() {
+  $('tgl').value = hariIni();
+  $('hasil').innerHTML = '';
+  kosongkanBaris();
+  setMsg('Form dikosongkan.', 'ok');
+}
+function setMsg(t, c) { $('msg').textContent = t; $('msg').className = c || ''; }
+
+window.onload = () => { $('pin').focus(); };
+</script>
+</body>
+</html>
