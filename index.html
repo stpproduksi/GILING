@@ -18,8 +18,12 @@
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .btn{display:block;width:100%;padding:12px;margin-top:8px;border:0;border-radius:8px;background:#1D4E89;color:#fff;font-size:15px;font-weight:bold;cursor:pointer}
   .btn.g{background:#157F3C}.btn.o{background:#fff;color:#1D4E89;border:1px solid #1D4E89}
-  .btn.wa{background:#25D366}.btn.rm{background:#fff;color:#B91C1C;border:1px solid #B91C1C;width:auto;padding:6px 10px;margin-top:0}
+  .btn.wa{background:#25D366}
+  .btn.rm{background:#fff;color:#B91C1C;border:1px solid #B91C1C;width:auto;padding:6px 10px;margin-top:0}
   .btn:disabled{opacity:.5}
+  .shiftRow{display:flex;gap:8px}
+  .shiftBtn{flex:1;padding:14px 0;border:1px solid #1D4E89;border-radius:8px;background:#fff;color:#1D4E89;font-size:16px;font-weight:bold;cursor:pointer;opacity:.75}
+  .shiftBtn.on{background:#F59E0B;color:#14181F;border-color:#F59E0B;opacity:1;box-shadow:0 2px 6px #0004}
   #login{position:fixed;inset:0;background:#F3F4F6;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;z-index:99}
   #login .logo-besar{width:180px;height:180px;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0002;margin-bottom:12px}
   #login h2{font-size:18px;margin:0 0 16px;color:#1D4E89}
@@ -43,13 +47,29 @@
 <div class="card">
   <label>Tanggal</label>
   <input id="tgl" type="date">
-  <button class="btn" onclick="tambahBaris()">+ Tambah produk</button>
+  <label>Shift</label>
+  <div class="shiftRow">
+    <button class="shiftBtn" data-s="1" onclick="pilihShift('1')">Shift 1</button>
+    <button class="shiftBtn" data-s="2" onclick="pilihShift('2')">Shift 2</button>
+    <button class="shiftBtn" data-s="3" onclick="pilihShift('3')">Shift 3</button>
+  </div>
 </div>
 
-<div id="baris"></div>
+<div class="card">
+  <b>Bahan / produk</b>
+  <div id="baris"></div>
+  <button class="btn o" onclick="tambahBaris()">+ Tambah produk</button>
+</div>
 
 <div class="card">
-  <button class="btn g" id="btnSimpan" onclick="simpan()">SIMPAN</button>
+  <label>Nama operator</label>
+  <div class="row2">
+    <select id="n1"></select>
+    <select id="n2"></select>
+  </div>
+  <select id="n3"></select>
+  <button class="btn g" id="btnSimpan" onclick="simpan()">SIMPAN SHIFT INI</button>
+  <button class="btn wa" onclick="shareForm()">Share WA (data di form)</button>
   <button class="btn o" onclick="kosongkan()">Kosongkan Form</button>
   <div id="msg" style="margin-top:8px;font-size:13px"></div>
 </div>
@@ -58,12 +78,14 @@
 
 <script>
 const WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbxp5L0rGdC0ki2M18YjNnylr0aAOXDLCzW5k84fJhT7aCkdlFrPeOY2tH0b75MMjDJh/exec';
-// Daftar nama operator (kolom Nama 1-3). Ubah sesuai kebutuhan.
+// Daftar nama operator. Ubah sesuai kebutuhan.
 const NAMA_LIST = ['ADI', 'ISKANDAR', 'KARDIONO', 'PUJI', 'RYU'];
 
 let KEY = '';
 let PRODUK = [];
 let N = 0;
+let SHIFT = '';
+let LAST_TEKS = '';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -73,6 +95,7 @@ function hariIni() {
   return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
 }
 function fmtTgl(iso) { const p = String(iso).split('-'); return p.length === 3 ? p[2] + '-' + p[1] + '-' + p[0] : iso; }
+function setMsg(t, c) { $('msg').textContent = t; $('msg').className = c || ''; }
 
 function api(action, params, payload) {
   const q = new URLSearchParams(Object.assign({ action: action, k: KEY }, params || {}));
@@ -86,7 +109,7 @@ function api(action, params, payload) {
 /* ===== LOGIN ===== */
 function masuk() {
   const p = $('pin').value.trim();
-  if (!p) { $('login_msg').textContent = 'Masukkan PIN'; return; }
+  if (!p) { $('msg').textContent = ''; $('login_msg').textContent = 'Masukkan PIN'; return; }
   KEY = p;
   api('login').then(u => {
     if (u.menu.indexOf('giling') < 0) throw new Error('PIN ini tidak punya akses input bahan baku');
@@ -96,6 +119,7 @@ function masuk() {
   }).then(list => {
     PRODUK = list.items || [];
     $('tgl').value = hariIni();
+    isiNama();
     tambahBaris();
   }).catch(e => {
     KEY = '';
@@ -103,33 +127,35 @@ function masuk() {
   });
 }
 
-function opsiSelect(list, kosong) {
+function opsi(list, kosong) {
   return '<option value="">' + kosong + '</option>' +
     list.map(v => '<option value="' + esc(v) + '">' + esc(v) + '</option>').join('');
 }
+function isiNama() {
+  ['n1', 'n2', 'n3'].forEach(id => { $(id).innerHTML = opsi(NAMA_LIST, '- nama ' + id.slice(1) + ' -'); });
+}
 
-/* ===== BARIS PRODUK ===== */
+/* ===== SHIFT ===== */
+function pilihShift(s) {
+  SHIFT = s;
+  document.querySelectorAll('.shiftBtn').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  setMsg('Shift ' + s + ' dipilih. Isi produk di bawah.', 'ok');
+}
+
+/* ===== BARIS PRODUK (produk, qty, waste) ===== */
 function tambahBaris() {
   const i = N++;
   $('baris').insertAdjacentHTML('beforeend',
-    '<div class="card" id="r_' + i + '">' +
+    '<div class="card" id="r_' + i + '" style="background:#FAFBFD">' +
     '<div style="display:flex;justify-content:space-between;align-items:center"><b>Produk ' + (i + 1) + '</b>' +
     '<button class="btn rm" onclick="hapusBaris(' + i + ')">Hapus</button></div>' +
-    '<label>Nama produk</label><select id="p_' + i + '">' + opsiSelect(PRODUK, '- pilih produk -') + '</select>' +
+    '<label>Nama produk</label><select id="p_' + i + '">' + opsi(PRODUK, '- pilih produk -') + '</select>' +
     '<div class="row2">' +
-      '<div><label>Shift 1</label><input id="s1_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
-      '<div><label>Shift 2</label><input id="s2_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
-    '</div>' +
-    '<div class="row2">' +
-      '<div><label>Shift 3</label><input id="s3_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
+      '<div><label>Qty (bahan)</label><input id="q_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
       '<div><label>Waste sapuan</label><input id="w_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
     '</div>' +
-    '<div class="row2">' +
-      '<div><label>Nama 1</label><select id="n1_' + i + '">' + opsiSelect(NAMA_LIST, '-') + '</select></div>' +
-      '<div><label>Nama 2</label><select id="n2_' + i + '">' + opsiSelect(NAMA_LIST, '-') + '</select></div>' +
-    '</div>' +
-    '<label>Nama 3</label><select id="n3_' + i + '">' + opsiSelect(NAMA_LIST, '-') + '</select>' +
     '</div>');
+  $('r_' + i).scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function hapusBaris(i) {
@@ -143,70 +169,63 @@ function ambilItems() {
     const i = card.id.replace('r_', '');
     const produk = $('p_' + i).value;
     if (!produk) return;
-    items.push({
-      produk: produk,
-      shift1: $('s1_' + i).value,
-      shift2: $('s2_' + i).value,
-      shift3: $('s3_' + i).value,
-      waste: $('w_' + i).value,
-      nama1: $('n1_' + i).value,
-      nama2: $('n2_' + i).value,
-      nama3: $('n3_' + i).value
-    });
+    items.push({ produk: produk, qty: $('q_' + i).value.trim(), waste: $('w_' + i).value.trim() });
   });
   return items;
+}
+
+function ambilNama() {
+  return { nama1: $('n1').value, nama2: $('n2').value, nama3: $('n3').value };
+}
+
+/* ===== TEKS & SHARE ===== */
+function buatTeks(tgl, shift, items, nama) {
+  const total = it => Number(it.qty) || 0;
+  return '📦 BAHAN BAKU (GILING)\nTanggal: ' + fmtTgl(tgl) + ' | Shift ' + shift + '\n' +
+    items.map((it, n) => (n + 1) + '. ' + it.produk + '\n   Qty ' + (it.qty || '-') +
+      ' | Waste ' + (it.waste || '-')).join('\n') +
+    '\nOperator: ' + [nama.nama1, nama.nama2, nama.nama3].filter(x => x).join(', ');
+}
+
+function shareWa(teks) {
+  window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+}
+
+function shareForm() {
+  const tgl = $('tgl').value;
+  const items = ambilItems();
+  if (!tgl || !SHIFT || !items.length) { setMsg('Isi tanggal, shift, dan minimal satu produk dulu', 'bad'); return; }
+  shareWa(buatTeks(tgl, SHIFT, items, ambilNama()));
 }
 
 /* ===== SIMPAN ===== */
 function simpan() {
   const tgl = $('tgl').value;
   if (!tgl) { setMsg('Tanggal belum diisi', 'bad'); return; }
+  if (!SHIFT) { setMsg('Pilih shift dulu', 'bad'); return; }
   const items = ambilItems();
   if (!items.length) { setMsg('Pilih minimal satu produk', 'bad'); return; }
-
+  for (const it of items) {
+    if (it.qty === '' || Number(it.qty) <= 0) { setMsg('Qty wajib diisi (lebih dari 0) untuk ' + it.produk, 'bad'); return; }
+  }
+  const nama = ambilNama();
   const btn = $('btnSimpan');
   btn.disabled = true;
   setMsg('Menyimpan...', '');
-  api('save', {}, { _app: 'giling', tanggal: tgl, items: items }).then(r => {
-    setMsg('✅ ' + r.jumlah + ' produk tersimpan di sheet GILING.', 'ok');
-    tampilHasil(tgl, items);
-    kosongkanBaris();
-  }).catch(e => {
-    setMsg('❌ ' + (e.message || e), 'bad');
-  }).finally(() => { btn.disabled = false; });
-}
-
-let LAST_TEKS = '';
-
-function buatTeks(tgl, items) {
-  const total = it => [it.shift1, it.shift2, it.shift3]
-    .reduce((s, v) => s + (Number(v) || 0), 0);
-  return '📦 BAHAN BAKU (GILING)\nTanggal: ' + fmtTgl(tgl) + '\n' +
-    items.map((it, n) => (n + 1) + '. ' + it.produk + '\n   S1 ' + (it.shift1 || '-') +
-      ' | S2 ' + (it.shift2 || '-') + ' | S3 ' + (it.shift3 || '-') +
-      ' | Total ' + total(it) + ' | Waste ' + (it.waste || '-') +
-      '\n   ' + [it.nama1, it.nama2, it.nama3].filter(x => x).join(', ')).join('\n');
-}
-
-function shareWa(teks) {
-  if (!teks) { alert('Belum ada data untuk dibagikan'); return; }
-  window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
-}
-
-function tampilHasil(tgl, items) {
-  LAST_TEKS = buatTeks(tgl, items);
-  $('hasil').innerHTML = '<div class="card"><b>Hasil input</b><pre>' + esc(LAST_TEKS) + '</pre>' +
-    '<button class="btn wa" onclick="shareWa(LAST_TEKS)">Share WA</button></div>';
-}
-
-function shareForm() {
-  const tgl = $('tgl').value;
-  const items = ambilItems();
-  if (!tgl || !items.length) { setMsg('Isi tanggal dan minimal satu produk dulu', 'bad'); return; }
-  shareWa(buatTeks(tgl, items));
+  api('save', {}, Object.assign({ _app: 'giling', tanggal: tgl, shift: SHIFT, items: items }, nama))
+    .then(r => {
+      setMsg('✅ ' + r.jumlah + ' produk tersimpan (Shift ' + SHIFT + ').', 'ok');
+      LAST_TEKS = buatTeks(tgl, SHIFT, items, nama);
+      $('hasil').innerHTML = '<div class="card"><b>Hasil input</b><pre>' + esc(LAST_TEKS) + '</pre>' +
+        '<button class="btn wa" onclick="shareWa(LAST_TEKS)">Share WA</button></div>';
+      kosongkanBaris();
+    })
+    .catch(e => setMsg('❌ ' + (e.message || e), 'bad'))
+    .finally(() => { btn.disabled = false; });
 }
 
 /* ===== KOSONG ===== */
+// Tanggal, shift, dan nama operator tetap, hanya daftar produk yang dikosongkan
 function kosongkanBaris() {
   $('baris').innerHTML = '';
   N = 0;
@@ -214,11 +233,13 @@ function kosongkanBaris() {
 }
 function kosongkan() {
   $('tgl').value = hariIni();
+  SHIFT = '';
+  document.querySelectorAll('.shiftBtn').forEach(b => b.classList.remove('on'));
+  isiNama();
   $('hasil').innerHTML = '';
   kosongkanBaris();
   setMsg('Form dikosongkan.', 'ok');
 }
-function setMsg(t, c) { $('msg').textContent = t; $('msg').className = c || ''; }
 
 window.onload = () => { $('pin').focus(); };
 </script>
