@@ -176,17 +176,34 @@ function simpan() {
   }).finally(() => { btn.disabled = false; });
 }
 
-function tampilHasil(tgl, items) {
+let LAST_TEKS = '';
+
+function buatTeks(tgl, items) {
   const total = it => [it.shift1, it.shift2, it.shift3]
     .reduce((s, v) => s + (Number(v) || 0), 0);
-  const teks = '📦 BAHAN BAKU (GILING)\nTanggal: ' + fmtTgl(tgl) + '\n' +
+  return '📦 BAHAN BAKU (GILING)\nTanggal: ' + fmtTgl(tgl) + '\n' +
     items.map((it, n) => (n + 1) + '. ' + it.produk + '\n   S1 ' + (it.shift1 || '-') +
       ' | S2 ' + (it.shift2 || '-') + ' | S3 ' + (it.shift3 || '-') +
       ' | Total ' + total(it) + ' | Waste ' + (it.waste || '-') +
       '\n   ' + [it.nama1, it.nama2, it.nama3].filter(x => x).join(', ')).join('\n');
-  $('hasil').innerHTML = '<div class="card"><b>Hasil input</b><pre>' + esc(teks) + '</pre>' +
-    '<button class="btn wa" onclick="window.open(\'https://wa.me/?text=\'+encodeURIComponent(' +
-    JSON.stringify(teks) + '),\'_blank\')">Share WA</button></div>';
+}
+
+function shareWa(teks) {
+  if (!teks) { alert('Belum ada data untuk dibagikan'); return; }
+  window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+}
+
+function tampilHasil(tgl, items) {
+  LAST_TEKS = buatTeks(tgl, items);
+  $('hasil').innerHTML = '<div class="card"><b>Hasil input</b><pre>' + esc(LAST_TEKS) + '</pre>' +
+    '<button class="btn wa" onclick="shareWa(LAST_TEKS)">Share WA</button></div>';
+}
+
+function shareForm() {
+  const tgl = $('tgl').value;
+  const items = ambilItems();
+  if (!tgl || !items.length) { setMsg('Isi tanggal dan minimal satu produk dulu', 'bad'); return; }
+  shareWa(buatTeks(tgl, items));
 }
 
 /* ===== KOSONG ===== */
