@@ -53,7 +53,7 @@
     <option value="3">Shift 3</option>
   </select>
 </div>
-
+<datalist id="dlProduk"></datalist>
 <div id="baris"></div>
 
 <div class="card">
@@ -120,6 +120,7 @@ function masuk() {
     return api('produkList');
   }).then(r => {
     PRODUK = r.items || [];
+    $('dlProduk').innerHTML = PRODUK.map(x => '<option value="' + esc(x.nama || x) + '">').join('');
     $('tgl').value = hariIni();
     ['nm1', 'nm2', 'nm3'].forEach(id => { $(id).innerHTML = opsiSelect(NAMA_LIST, '- pilih -'); });
     gantiShift();
@@ -150,7 +151,8 @@ function tambahBaris() {
     '<div class="card" id="r_' + i + '">' +
     '<div style="display:flex;justify-content:space-between;align-items:center"><b>Produk ' + (i + 1) + '</b>' +
     '<button class="btn rm" onclick="hapusBaris(' + i + ')">Hapus</button></div>' +
-    '<label>Nama produk</label><select id="p_' + i + '">' + opsiSelect(PRODUK.map(x => x.nama || x), '- pilih produk -') + '</select>' +
+    '<label>Nama produk (ketik untuk cari)</label>' +
+    '<input id="p_' + i + '" list="dlProduk" placeholder="ketik nama produk..." autocomplete="off">' +
     '<div class="row2">' +
       '<div><label>Qty (bahan)</label><input id="q_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
       '<div><label>Waste sapuan</label><input id="w_' + i + '" type="number" step="any" inputmode="decimal"></div>' +
@@ -189,9 +191,10 @@ function simpan() {
   if (!shift) { setMsg('Shift belum dipilih', 'bad'); return; }
   if (!nama) { setMsg('Nama untuk shift ' + shift + ' belum dipilih', 'bad'); return; }
   if (!items.length) { setMsg('Pilih minimal satu produk', 'bad'); return; }
+  const daftar = PRODUK.map(x => x.nama || x);
   for (let i = 0; i < items.length; i++) {
-    if (!items[i].qty || parseFloat(items[i].qty) <= 0) {
-      setMsg('Produk ' + (i + 1) + ': qty belum valid', 'bad'); return;
+    if (daftar.indexOf(items[i].produk) < 0) {
+      setMsg('Produk ' + (i + 1) + ': pilih dari daftar (ketik lalu pilih saran)', 'bad'); return;
     }
   }
 
